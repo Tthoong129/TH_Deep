@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Phân Loại Động Vật</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+
+    <div class="loader-overlay" id="loader" style="display: none;">
+        <div class="spinner"></div>
+        <p>Đang phân tích hình ảnh...</p>
+    </div>
+
+    <main class="container">
+        <header class="header">
+            <h1>🐾 Phân Loại Động Vật</h1>
+            <p>Nhận diện 10 loài động vật bằng Deep Learning</p>
+        </header>
+
+
+
+        <section class="upload-section" id="upload-zone" onclick="document.getElementById('file-input').click()">
+            <span class="upload-icon">📁</span>
+            <h3>Kéo thả ảnh vào đây</h3>
+            <p>hoặc click để chọn tệp (JPG, PNG)</p>
+            <input type="file" id="file-input" accept="image/jpeg, image/png">
+        </section>
+
+        <section class="result-section" id="result-box" style="display: none;">
+            <div class="image-preview">
+                <img id="preview-img" src="" alt="Xem trước ảnh tải lên">
+            </div>
+
+            <div class="prediction-info">
+                <div class="main-pred">
+                    <span id="pred-icon" class="pred-icon"></span>
+                    <h2 id="pred-name" class="pred-name"></h2>
+                    <p id="pred-en" class="pred-en"></p>
+                </div>
+
+                <div class="confidence">
+                    <div class="conf-header">
+                        <span>Độ chính xác</span>
+                        <strong id="pred-conf">0%</strong>
+                    </div>
+                    <div class="progress-bg">
+                        <div class="progress-bar" id="pred-bar" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <div class="distribution">
+                    <h4>Xác suất các lớp:</h4>
+                    <div id="chart-container"></div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script>
+
+
+        const uploadZone = document.getElementById('upload-zone');
+        const fileInput = document.getElementById('file-input');
+
+        uploadZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadZone.classList.add('dragover');
+        });
+
+        uploadZone.addEventListener('dragleave', (e) => {
+            e.preventDefault();
+            uploadZone.classList.remove('dragover');
+        });
+
+        uploadZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadZone.classList.remove('dragover');
+            if (e.dataTransfer.files.length > 0) {
+                processFile(e.dataTransfer.files[0]);
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                processFile(e.target.files[0]);
+            }
+        });
+
+        function processFile(file) {
+            if (!file.type.match('image.*')) {
+                alert('Vui lòng chọn file hình ảnh (JPG, PNG).');
+                return;
+            }
+
+            // Hiển thị ảnh
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                document.getElementById('preview-img').src = e.target.result;
+            }
+            reader.readAsDataURL(file);
+
+            // Gửi API
+            document.getElementById('loader').style.display = 'flex';
+            document.getElementById('result-box').style.display = 'none';
+
+            const formData = new FormData();
+            formData.append('file', file);
+
+            fetch('/predict', {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                document.getElementById('loader').style.display = 'none';
+                
+                if (data.error) {
+                    alert('Lỗi: ' + data.error);
+                    return;
+                }
+
+                // Cập nhật giao diện
+                document.getElementById('pred-icon').innerText = data.icon;
+                document.getElementById('pred-name').innerText = data.name;
+                document.getElementById('pred-en').innerText = data.name_en;
+                document.getElementById('pred-conf').innerText = data.confidence + '%';
+                document.getElementById('pred-bar').style.width = data.confidence + '%';
+
+                let chartHTML = '';
+                let maxProb = 0;
+                for (let i = 0; i < data.distribution.length; i++) {
+                    if (data.distribution[i].prob > maxProb) {
+                        maxProb = data.distribution[i].prob;
+                    }
+                }
+
+                for (let i = 0; i < data.distribution.length; i++) {
+                    const item = data.distribution[i];
+                    let barClass = 'bar';
+                    if (item.prob === maxProb) barClass = 'bar top';
+                    
+                    chartHTML += `
+                        <div class="chart-row">
+                            <span class="label">${item.icon} ${item.name}</span>
+                            <div class="bar-wrapper">
+                                <div class="${barClass}" style="width: ${item.prob}%"></div>
+                            </div>
+                            <span class="value">${item.prob}%</span>
+                        </div>
+                    `;
+                }
+                
+                document.getElementById('chart-container').innerHTML = chartHTML;
+                document.getElementById('result-box').style.display = 'flex';
+            })
+            .catch(error => {
+                document.getElementById('loader').style.display = 'none';
+                alert('Đã xảy ra lỗi kết nối: ' + error.message);
+            });
+        }
+    </script>
+</body>
+</html>
